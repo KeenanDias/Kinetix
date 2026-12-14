@@ -11,3 +11,7 @@ next-env.d.ts
 .open-next
 .wrangler
 .dev.vars*
+
+# Python bytecode (from the UI/UX skill scripts)
+__pycache__/
+*.pyc

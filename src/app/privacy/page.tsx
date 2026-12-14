@@ -4,7 +4,7 @@ import { RETENTION, siteConfig } from "@/lib/config";
 
 export const metadata: Metadata = { title: "Privacy Policy" };
 
-const LAST_UPDATED = "November 10, 2026";
+const LAST_UPDATED = "December 14, 2026";
 
 export default function PrivacyPage() {
   const host = siteConfig.hostName;
@@ -35,7 +35,8 @@ export default function PrivacyPage() {
             <ul>
               <li>Your full name, email address and phone number</li>
               <li>Your skill level and preferred position</li>
-              <li>The full names of any friends you register and pay for</li>
+              <li>The full names and preferred positions of any friends you register and pay for</li>
+              <li>Anything you write in the optional note to the host</li>
               <li>The name on the bank account that sent the e-Transfer</li>
               <li>A screenshot of your e-Transfer confirmation</li>
             </ul>
@@ -58,7 +59,7 @@ export default function PrivacyPage() {
 
           <Section title="Registering friends">
             <p>
-              If you register friends, you confirm they&apos;re okay with you giving us their name. We only store their names. All
+              If you register friends, you confirm they&apos;re okay with you giving us their name. We only store their names and preferred positions. All
               emails about the booking go to you.
             </p>
           </Section>

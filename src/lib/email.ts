@@ -12,6 +12,14 @@ function sender() {
   return serverEnv("EMAIL_FROM") ?? "Kinetix <onboarding@resend.dev>";
 }
 
+/**
+ * Replies go to the contact inbox unless the email says otherwise (host notifications reply to
+ * the player). The sending domain has no mailbox, so a reply to EMAIL_FROM would bounce.
+ */
+function replyTo(mail: Mail) {
+  return mail.replyTo || siteConfig.contactEmail || undefined;
+}
+
 function resendKey() {
   const key = serverEnv("RESEND_API_KEY");
   return key && !key.startsWith("re_xxxx") ? key : null;
@@ -34,7 +42,7 @@ export async function sendEmail(mail: Mail): Promise<boolean> {
     const res = await fetch(`${RESEND_URL}/emails`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: sender(), to: mail.to, subject: mail.subject, html: mail.html, reply_to: mail.replyTo }),
+      body: JSON.stringify({ from: sender(), to: mail.to, subject: mail.subject, html: mail.html, reply_to: replyTo(mail) }),
     });
     if (!res.ok) console.error("[email] Resend error", res.status, await res.text());
     return res.ok;
@@ -60,7 +68,7 @@ export async function sendEmails(mails: Mail[]): Promise<number> {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         body: JSON.stringify(
-          chunk.map((m) => ({ from: sender(), to: m.to, subject: m.subject, html: m.html, reply_to: m.replyTo })),
+          chunk.map((m) => ({ from: sender(), to: m.to, subject: m.subject, html: m.html, reply_to: replyTo(m) })),
         ),
       });
       if (res.ok) sent += chunk.length;

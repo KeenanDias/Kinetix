@@ -29,8 +29,16 @@ export async function GET() {
     cloudflareContext = `unavailable (${err instanceof Error ? err.message.slice(0, 80) : "error"})`;
   }
 
+  // NEXT_PUBLIC_* values are baked in at build time and only exist when written out literally,
+  // so process.env[name] can't see them. Read them statically here.
+  const buildTime: Record<string, string | undefined> = {
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+  };
+
   const status = (name: string) => {
-    const p = process.env[name];
+    const p = buildTime[name] ?? process.env[name];
     const c = cf[name];
     const value = p || (typeof c === "string" ? c : "");
     if (!value) return "missing";
@@ -51,6 +59,8 @@ export async function GET() {
       relatedSettingNamesSeen: lookalikes,
       cloudflareContext,
       bindingCount: Object.keys(cf).length,
+      // Public anyway (it's in every email link), and shows which domain the build used.
+      siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? null,
     },
     { headers: { "cache-control": "no-store" } },
   );
