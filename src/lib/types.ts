@@ -21,6 +21,8 @@ export type Session = PublicSession & {
   arrival_info: string | null;
   is_published: boolean;
   created_at: string;
+  /** Team split saved by the host (migration 0007). Shape: TeamsState in lib/teams.ts. */
+  teams?: unknown;
 };
 
 export type Registration = {

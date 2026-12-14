@@ -6,6 +6,7 @@ import { CapacityMeter } from "@/components/admin/capacity-meter";
 import { RegistrationsTable, type RegistrationRow } from "@/components/admin/registrations-table";
 import { DeleteSessionDialog } from "@/components/admin/delete-session-dialog";
 import { SessionEditor } from "@/components/admin/session-editor";
+import { TeamBuilder } from "@/components/admin/team-builder";
 import { formatDate, formatMoney, formatTimeRange } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { SKILL_LABELS, partySize, type Registration, type Session } from "@/lib/types";
@@ -74,6 +75,13 @@ export default async function AdminSessionPage({ params }: { params: Promise<{ i
       )}
 
       <RegistrationsTable rows={rows} spotsOpen={Math.max(0, session.max_players - session.filled_spots)} />
+
+      <TeamBuilder
+        sessionId={session.id}
+        title={`Kinetix ${formatDate(session.starts_at)} · ${formatTimeRange(session.starts_at, session.ends_at)} · ${session.venue_name}`}
+        registrations={regs ?? []}
+        saved={session.teams ?? null}
+      />
     </div>
   );
 }

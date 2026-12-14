@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { sendEmails, sessionCancelledEmail, sessionUpdatedEmail, type Mail, type SessionChange } from "@/lib/email";
 import { formatDate, formatTimeRange, zonedTimeToUtc } from "@/lib/format";
 import { changeRegistrationStatus } from "@/lib/registrations";
+import { parseTeamsState } from "@/lib/teams";
 import { createClient, getAdmin } from "@/lib/supabase/server";
 import { SKILL_LABELS, type Registration, type RegistrationStatus, type Session, type SkillLevel } from "@/lib/types";
 
@@ -255,4 +256,27 @@ export async function updateRegistrationStatus(
   return {
     success: result.emailed || status === "pending" ? "Updated. Player notified." : "Updated, but the email failed to send.",
   };
+}
+
+// ---------------------------------------------------------------------------
+// Teams
+// ---------------------------------------------------------------------------
+/** Save the team split for a session. Only the host sees it (not published to players). */
+export async function saveTeams(sessionId: string, input: unknown): Promise<ActionState> {
+  const admin = await getAdmin();
+  if (!admin) return { error: "Please sign in again." };
+  if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return { error: "Session not found." };
+
+  const parsed = parseTeamsState(input);
+  if ("error" in parsed) return { error: parsed.error };
+
+  const { data, error } = await admin.supabase.from("sessions").update({ teams: parsed }).eq("id", sessionId).select("id");
+  if (error) {
+    console.error("[saveTeams]", error);
+    if (error.code === "PGRST204" || error.message.includes("teams"))
+      return { error: "Teams can't be saved yet. Run supabase/migrations/0007_session_teams.sql in the Supabase SQL editor." };
+    return { error: "Couldn't save the teams." };
+  }
+  if (!data?.length) return { error: "Session not found." };
+  return { success: "Teams saved." };
 }
