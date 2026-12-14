@@ -23,10 +23,10 @@ export default async function AdminSessionPage({ params }: { params: Promise<{ i
   if (!session) notFound();
 
   // Private bucket: create short-lived signed URLs (RLS: admins only).
-  const paths = (regs ?? []).filter((r) => !r.receipt_deleted_at).map((r) => r.receipt_path);
+  const paths = (regs ?? []).flatMap((r) => (r.receipt_path && !r.receipt_deleted_at ? [r.receipt_path] : []));
   const { data: signed } = paths.length ? await supabase.storage.from("receipts").createSignedUrls(paths, 60 * 60) : { data: [] };
   const urlByPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
-  const rows: RegistrationRow[] = (regs ?? []).map((r) => ({ ...r, receipt_url: urlByPath.get(r.receipt_path) ?? null }));
+  const rows: RegistrationRow[] = (regs ?? []).map((r) => ({ ...r, receipt_url: (r.receipt_path && urlByPath.get(r.receipt_path)) || null }));
   const togglePublish = setSessionPublished.bind(null, session.id, !session.is_published);
   const upcoming = new Date(session.starts_at) > new Date();
   const active = rows.filter((r) => r.status !== "rejected");
@@ -74,7 +74,7 @@ export default async function AdminSessionPage({ params }: { params: Promise<{ i
         </p>
       )}
 
-      <RegistrationsTable rows={rows} spotsOpen={Math.max(0, session.max_players - session.filled_spots)} />
+      <RegistrationsTable sessionId={session.id} rows={rows} spotsOpen={Math.max(0, session.max_players - session.filled_spots)} />
 
       <TeamBuilder
         sessionId={session.id}

@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
-import { Check, Clock3, FileImage, Hourglass, Loader2, Mail, MessageSquareText, Phone, RotateCcw, Users, X } from "lucide-react";
-import { updateRegistrationStatus } from "@/app/admin/actions";
+import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Check, Clock3, FileImage, Hourglass, Loader2, Mail, MessageSquareText, Phone, RotateCcw, UserPlus, Users, X } from "lucide-react";
+import { addPlayer, updateRegistrationStatus, type ActionState } from "@/app/admin/actions";
 import { cn, formatDateTime, formatMoney } from "@/lib/format";
 import {
   POSITION_LABELS,
@@ -25,14 +25,14 @@ const TAB_TONE = { pending: "amber", approved: "green", waitlist: "brand", rejec
 
 const URL_REUSE_MS = 50 * 60 * 1000; // signed URLs are valid for 60 min
 
-export function RegistrationsTable({ rows: incoming, spotsOpen }: { rows: RegistrationRow[]; spotsOpen: number }) {
+export function RegistrationsTable({ sessionId, rows: incoming, spotsOpen }: { sessionId: string; rows: RegistrationRow[]; spotsOpen: number }) {
   // Live refreshes sign new receipt URLs each time. Reuse the first one while it's still valid so
   // thumbnails don't re-download (and flicker) on every update.
   const urlCache = useRef(new Map<string, { url: string; at: number }>());
   const rows = useMemo(
     () =>
       incoming.map((r) => {
-        if (!r.receipt_url) return r;
+        if (!r.receipt_url || !r.receipt_path) return r;
         const hit = urlCache.current.get(r.receipt_path);
         if (hit && Date.now() - hit.at < URL_REUSE_MS) return { ...r, receipt_url: hit.url };
         urlCache.current.set(r.receipt_path, { url: r.receipt_url, at: Date.now() });
@@ -45,6 +45,7 @@ export function RegistrationsTable({ rows: incoming, spotsOpen }: { rows: Regist
   const [rejecting, setRejecting] = useState<RegistrationRow | null>(null);
   const [flash, setFlash] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [, startTransition] = useTransition();
 
   // Tab counts are in players, so "Approved 14" matches the 14/18 capacity meter.
@@ -102,6 +103,15 @@ export function RegistrationsTable({ rows: incoming, spotsOpen }: { rows: Regist
 
   return (
     <section className="rounded-md border border-slate-200 bg-white">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+        <div>
+          <p className="font-display text-xl font-bold text-brand-900">Players</p>
+          <p className="text-xs text-slate-500">Online sign-ups and anyone you add yourself.</p>
+        </div>
+        <Button size="sm" variant="volt" className="shrink-0 whitespace-nowrap" onClick={() => setAdding(true)}>
+          <UserPlus className="size-4" /> Add player
+        </Button>
+      </div>
       <div className="flex gap-1 overflow-x-auto border-b border-slate-200 p-2" role="tablist">
         {TABS.map((t) => (
           <button
@@ -154,15 +164,24 @@ export function RegistrationsTable({ rows: incoming, spotsOpen }: { rows: Regist
                 {visible.map((r) => (
                   <tr key={r.id} className="align-top">
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">{r.full_name}</p>
+                      <p className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-900">
+                        {r.full_name}
+                        {r.added_by_host && <Badge tone="volt">Added by you</Badge>}
+                      </p>
                       <GuestList row={r} />
                       <PlayerNote row={r} />
                       <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Clock3 className="size-3" />{formatDateTime(r.created_at)}</p>
                       {r.admin_note && <p className="mt-1 max-w-48 text-xs italic text-slate-500">“{r.admin_note}”</p>}
                     </td>
                     <td className="px-4 py-3">
-                      <a href={`mailto:${r.email}`} className="block text-brand-700 hover:underline">{r.email}</a>
-                      <a href={`tel:${r.phone}`} className="block text-slate-600">{r.phone}</a>
+                      {r.email ? (
+                        <>
+                          <a href={`mailto:${r.email}`} className="block text-brand-700 hover:underline">{r.email}</a>
+                          <a href={`tel:${r.phone}`} className="block text-slate-600">{r.phone}</a>
+                        </>
+                      ) : (
+                        <span className="text-xs text-slate-400">No contact info</span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <Badge tone="brand">{SKILL_LABELS[r.skill_level]}</Badge>
@@ -171,7 +190,7 @@ export function RegistrationsTable({ rows: incoming, spotsOpen }: { rows: Regist
                     <td className="px-4 py-3">
                       <p className="font-semibold">{formatMoney(r.amount_cents)}</p>
                       {partySize(r) > 1 && <p className="text-xs text-slate-500">{partySize(r)} players</p>}
-                      <p className="text-xs text-slate-500">from {r.sender_name}</p>
+                      <p className="text-xs text-slate-500">{r.added_by_host ? "Paid outside the site" : `from ${r.sender_name}`}</p>
                     </td>
                     <td className="px-4 py-3"><ReceiptThumb row={r} onOpen={() => setPreview(r)} /></td>
                     <td className="px-4 py-3">{actionsFor(r)}</td>
@@ -190,6 +209,7 @@ export function RegistrationsTable({ rows: incoming, spotsOpen }: { rows: Regist
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-slate-900">{r.full_name}</p>
                     <Badge tone={TAB_TONE[r.status]}>{SKILL_LABELS[r.skill_level]}</Badge>
+                    {r.added_by_host && <Badge tone="volt">Added by you</Badge>}
                   </div>
                   <GuestList row={r} />
                       <PlayerNote row={r} />
@@ -197,12 +217,14 @@ export function RegistrationsTable({ rows: incoming, spotsOpen }: { rows: Regist
                   <p className="text-sm">
                     <b>{formatMoney(r.amount_cents)}</b>
                     {partySize(r) > 1 && <span className="text-slate-500"> for {partySize(r)}</span>}
-                    <span className="text-slate-500"> from {r.sender_name}</span>
+                    <span className="text-slate-500">{r.added_by_host ? " · paid outside the site" : ` from ${r.sender_name}`}</span>
                   </p>
-                  <div className="flex gap-3 text-sm">
-                    <a href={`mailto:${r.email}`} className="inline-flex items-center gap-1 text-brand-700"><Mail className="size-3.5" />Email</a>
-                    <a href={`tel:${r.phone}`} className="inline-flex items-center gap-1 text-brand-700"><Phone className="size-3.5" />{r.phone}</a>
-                  </div>
+                  {r.email && (
+                    <div className="flex gap-3 text-sm">
+                      <a href={`mailto:${r.email}`} className="inline-flex items-center gap-1 text-brand-700"><Mail className="size-3.5" />Email</a>
+                      <a href={`tel:${r.phone}`} className="inline-flex items-center gap-1 text-brand-700"><Phone className="size-3.5" />{r.phone}</a>
+                    </div>
+                  )}
                   {r.admin_note && <p className="text-xs italic text-slate-500">“{r.admin_note}”</p>}
                   <div className="pt-1">{actionsFor(r)}</div>
                 </div>
@@ -218,6 +240,17 @@ export function RegistrationsTable({ rows: incoming, spotsOpen }: { rows: Regist
           title={preview.full_name}
           subtitle={`Expected ${formatMoney(preview.amount_cents)}${partySize(preview) > 1 ? ` for ${partySize(preview)} players` : ""} from “${preview.sender_name}”`}
           onClose={() => setPreview(null)}
+        />
+      )}
+      {adding && (
+        <AddPlayerDialog
+          sessionId={sessionId}
+          onClose={() => setAdding(false)}
+          onAdded={(text) => {
+            setAdding(false);
+            setTab("approved");
+            setFlash({ tone: "ok", text });
+          }}
         />
       )}
       {rejecting && (
@@ -266,6 +299,14 @@ function GuestList({ row }: { row: RegistrationRow }) {
 
 function ReceiptThumb({ row, onOpen }: { row: RegistrationRow; onOpen: () => void }) {
   const [broken, setBroken] = useState(false);
+  if (row.added_by_host)
+    return (
+      <span className="grid size-16 shrink-0 place-items-center rounded-md border border-volt-500/50 bg-volt-400/15 px-1 text-center text-[10px] font-semibold leading-tight text-amber-800">
+        No receipt
+        <br />
+        needed
+      </span>
+    );
   if (row.receipt_deleted_at)
     return (
       <span className="grid size-16 shrink-0 place-items-center rounded-md border border-dashed border-slate-300 text-center text-[10px] leading-tight text-slate-400">
@@ -311,6 +352,53 @@ function RejectDialog({ row, onCancel, onConfirm }: { row: RegistrationRow; onCa
           </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Add someone who paid outside the website. They go straight to Approved and take a spot. */
+function AddPlayerDialog({ sessionId, onClose, onAdded }: { sessionId: string; onClose: () => void; onAdded: (text: string) => void }) {
+  const [state, action, pending] = useActionState(addPlayer.bind(null, sessionId), {} as ActionState);
+  useEffect(() => {
+    if (state.success) onAdded(state.success);
+  }, [state, onAdded]);
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-end bg-slate-950/60 p-4 sm:place-items-center" onClick={onClose}>
+      <form action={action} className="w-full max-w-md rounded-md bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <p className="text-lg font-bold text-slate-900">Add a player</p>
+        <p className="mt-1 text-sm text-slate-600">
+          For someone who paid you directly. They&apos;re approved right away, take a spot and show up in Teams. They don&apos;t get any emails.
+        </p>
+        {state.error && <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{state.error}</p>}
+        <label className="mt-4 block text-sm font-semibold text-slate-800" htmlFor="add-name">Player name</label>
+        <input id="add-name" name="full_name" required minLength={2} maxLength={120} autoFocus autoComplete="off" placeholder="Jordan Lee" className="input-base mt-1" />
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="block text-sm font-semibold text-slate-800" htmlFor="add-position">Position</label>
+            <select id="add-position" name="position" required defaultValue="" className="input-base mt-1">
+              <option value="" disabled>Choose…</option>
+              {Object.entries(POSITION_LABELS).map(([v, l]) => (
+                <option key={v} value={v}>{l}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-slate-800" htmlFor="add-skill">Skill level</label>
+            <select id="add-skill" name="skill_level" required defaultValue="" className="input-base mt-1">
+              <option value="" disabled>Choose…</option>
+              {Object.entries(SKILL_LABELS).map(([v, l]) => (
+                <option key={v} value={v}>{l}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={pending}>
+            {pending ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />} Add player
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

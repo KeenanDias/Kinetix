@@ -29,13 +29,14 @@ export type Registration = {
   id: string;
   session_id: string;
   full_name: string;
-  email: string;
-  phone: string;
+  /** Empty only for players the host added (migration 0008). Same for phone, sender_name, receipt_path. */
+  email: string | null;
+  phone: string | null;
   skill_level: SkillLevel;
   position: PlayerPosition;
-  sender_name: string;
+  sender_name: string | null;
   amount_cents: number;
-  receipt_path: string;
+  receipt_path: string | null;
   /** Set when the cleanup job deleted the screenshot (migration 0003). */
   receipt_deleted_at?: string | null;
   /** Friends the registrant paid for (names only). Missing on databases without migration 0002. */
@@ -48,6 +49,8 @@ export type Registration = {
   player_note?: string | null;
   /** 1 + guests. Generated column from migration 0002. */
   party_size?: number | null;
+  /** Added in the host portal for someone who paid outside the website (migration 0008). */
+  added_by_host?: boolean | null;
   status: RegistrationStatus;
   admin_note: string | null;
   reviewed_at: string | null;

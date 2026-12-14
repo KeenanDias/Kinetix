@@ -4,7 +4,10 @@ import { serverEnv } from "./server-env";
 import { formatDate, formatMoney, formatTimeRange, mapsUrl } from "./format";
 import { POSITION_LABELS, SKILL_LABELS, guestLabel, guestList, partySize, type Registration, type Session } from "./types";
 
-export type Mail = { to: string | string[]; subject: string; html: string; replyTo?: string };
+/** `to` is null for players the host added in the portal: they have no email, so nothing is sent. */
+export type Mail = { to: string | string[] | null; subject: string; html: string; replyTo?: string };
+
+const hasRecipient = (m: Mail) => (Array.isArray(m.to) ? m.to.length > 0 : Boolean(m.to));
 
 const RESEND_URL = "https://api.resend.com";
 
@@ -31,6 +34,7 @@ function resendKey() {
  * Never throws — an email hiccup must not undo an approval.
  */
 export async function sendEmail(mail: Mail): Promise<boolean> {
+  if (!hasRecipient(mail)) return false;
   const key = resendKey();
   if (!key) {
     // Dev mode: print the email and any links in the terminal (e.g. the one-tap review link).
@@ -53,7 +57,8 @@ export async function sendEmail(mail: Mail): Promise<boolean> {
 }
 
 /** Sends many emails in one request (Resend batch: up to 100 per call). Returns how many were accepted. */
-export async function sendEmails(mails: Mail[]): Promise<number> {
+export async function sendEmails(all: Mail[]): Promise<number> {
+  const mails = all.filter(hasRecipient);
   if (mails.length === 0) return 0;
   const key = resendKey();
   if (!key) {
@@ -115,6 +120,12 @@ function note(text: string, bg = "#fffbeb") {
   return `<p style="background:${bg};border-radius:4px;padding:12px">${text}</p>`;
 }
 
+/** "message Harsh on WhatsApp at +1 (437) 477-9054", with a tap-to-chat link. */
+function whatsappLine(capital = false) {
+  const digits = siteConfig.whatsapp.replace(/\D/g, "");
+  return `${capital ? "Message" : "message"} ${esc(siteConfig.hostName)} on WhatsApp at <a href="https://wa.me/${digits}" style="color:#183054;font-weight:700;white-space:nowrap">${esc(siteConfig.whatsapp)}</a>`;
+}
+
 const when = (s: Session) => `${formatDate(s.starts_at, { weekday: "long", month: "long" })}<br>${formatTimeRange(s.starts_at, s.ends_at)}`;
 const firstName = (r: Registration) => esc(r.full_name.split(" ")[0]);
 
@@ -139,7 +150,7 @@ export function hostNewRegistrationEmail(s: Session, r: Registration, reviewUrl:
   const n = partySize(r);
   return {
     to,
-    replyTo: r.email,
+    replyTo: r.email ?? undefined,
     subject: `New drop-in signup: ${r.full_name}${n > 1 ? ` +${n - 1}` : ""} · ${formatDate(s.starts_at)} (${s.filled_spots}/${s.max_players} filled)`,
     html: layout(
       "New registration to review",
@@ -147,9 +158,9 @@ export function hostNewRegistrationEmail(s: Session, r: Registration, reviewUrl:
       ${rows([
         ["Players", playersLine(r)],
         ["Skill / Position", `${SKILL_LABELS[r.skill_level]} · ${POSITION_LABELS[r.position]}`],
-        ["e-Transfer sender", esc(r.sender_name)],
+        ["e-Transfer sender", esc(r.sender_name ?? "")],
         ["Amount expected", `${formatMoney(r.amount_cents)}${n > 1 ? ` (${n} × ${formatMoney(r.amount_cents / n)})` : ""}`],
-        ["Email / Phone", `${esc(r.email)}<br>${esc(r.phone)}`],
+        ["Email / Phone", `${esc(r.email ?? "")}<br>${esc(r.phone ?? "")}`],
         ["Spots filled", `${s.filled_spots} / ${s.max_players}`],
       ])}
       ${r.player_note ? note(`<b>Note from ${esc(r.full_name.split(" ")[0])}:</b><br>${esc(r.player_note).replace(/\n/g, "<br>")}`) : ""}
@@ -175,7 +186,8 @@ export function playerReceivedEmail(s: Session, r: Registration): Mail {
         ["Players", playersLine(r)],
         ["Session code", esc(s.code)],
         ["Amount sent", formatMoney(r.amount_cents)],
-      ])}`,
+      ])}
+      <p style="color:#475569;font-size:14px">Need to drop out or want a refund before your spot is confirmed? ${whatsappLine(true)}.</p>`,
     ),
   };
 }
@@ -195,7 +207,7 @@ export function playerApprovedEmail(s: Session, r: Registration): Mail {
         ["Court", s.court ? esc(s.court) : "Posted at the gym on arrival"],
         ...(s.arrival_info ? ([["Arrival info", esc(s.arrival_info).replace(/\n/g, "<br>")]] as Array<[string, string]>) : []),
         ["Players", playersLine(r)],
-        ["Amount paid", `${formatMoney(r.amount_cents)} CAD (Interac e-Transfer from ${esc(r.sender_name)})`],
+        ["Amount paid", `${formatMoney(r.amount_cents)} CAD (Interac e-Transfer from ${esc(r.sender_name ?? "")})`],
         ["Session code", esc(s.code)],
       ])}
       <p style="margin:0 0 8px"><b>Bring:</b> clean indoor court shoes, water, and arrive 10 minutes early for warm-up.</p>
@@ -217,6 +229,7 @@ export function playerWaitlistEmail(s: Session, r: Registration): Mail {
       )} doesn't have room right now. We've received your payment details and placed you on the waitlist. We'll email you right away if ${
         partySize(r) > 1 ? "enough spots open for your group" : "a spot opens"
       }. If you don't get in, your e-Transfer will be refunded.</p>
+      <p>Want to drop out or get your refund now? ${whatsappLine(true)}.</p>
       ${r.admin_note ? note(esc(r.admin_note)) : ""}`,
     ),
   };
@@ -230,7 +243,7 @@ export function playerRejectedEmail(s: Session, r: Registration): Mail {
       "We couldn't confirm your spot",
       `<p>Hi ${firstName(r)}, unfortunately we couldn't approve your registration for ${formatDate(s.starts_at)} at ${esc(s.venue_name)}.</p>
       ${r.admin_note ? note(`<b>Reason:</b> ${esc(r.admin_note)}`, "#fef2f2") : ""}
-      <p>If you already sent an e-Transfer, reply to this email and we'll sort out a refund.</p>`,
+      <p>If you already sent an e-Transfer, ${whatsappLine()} and we'll sort out your refund.</p>`,
     ),
   };
 }

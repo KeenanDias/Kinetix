@@ -5,7 +5,7 @@ import { playerApprovedEmail, playerRejectedEmail, playerWaitlistEmail, sendEmai
 import type { Registration, RegistrationStatus, Session } from "./types";
 
 export type StatusChangeResult =
-  | { ok: true; changed: boolean; status: RegistrationStatus; emailed: boolean }
+  | { ok: true; changed: boolean; status: RegistrationStatus; emailed: boolean; noEmail?: boolean }
   | { ok: false; error: string };
 
 /**
@@ -46,6 +46,8 @@ export async function changeRegistrationStatus(
     .eq("id", registrationId)
     .single<Registration & { session: Session }>();
   if (!reg) return { ok: true, changed, status, emailed: false };
+  // Players the host added have no email address, so there's nobody to tell.
+  if (!reg.email) return { ok: true, changed, status, emailed: false, noEmail: true };
 
   const mail =
     status === "approved"

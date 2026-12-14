@@ -7,7 +7,7 @@ import { formatDate, formatTimeRange, zonedTimeToUtc } from "@/lib/format";
 import { changeRegistrationStatus } from "@/lib/registrations";
 import { parseTeamsState } from "@/lib/teams";
 import { createClient, getAdmin } from "@/lib/supabase/server";
-import { SKILL_LABELS, type Registration, type RegistrationStatus, type Session, type SkillLevel } from "@/lib/types";
+import { POSITION_LABELS, SKILL_LABELS, type PlayerPosition, type Registration, type RegistrationStatus, type Session, type SkillLevel } from "@/lib/types";
 
 export type ActionState = { error?: string; success?: string };
 
@@ -214,7 +214,7 @@ export async function deleteSession(sessionId: string, _prev: ActionState, fd: F
   }
 
   // Payment screenshots are private files. Remove them with the run.
-  const files = (regs ?? []).filter((r) => !r.receipt_deleted_at).map((r) => r.receipt_path);
+  const files = (regs ?? []).flatMap((r) => (r.receipt_path && !r.receipt_deleted_at ? [r.receipt_path] : []));
   if (files.length) {
     const { error: rmError } = await admin.supabase.storage.from("receipts").remove(files);
     if (rmError) console.error("[deleteSession] screenshot cleanup failed (continuing)", rmError);
@@ -253,6 +253,7 @@ export async function updateRegistrationStatus(
   revalidatePath("/drop-ins");
   revalidatePath("/");
   if (!result.changed) return { success: "No change." };
+  if (result.noEmail) return { success: "Updated. (Added by you, so no email was sent.)" };
   return {
     success: result.emailed || status === "pending" ? "Updated. Player notified." : "Updated, but the email failed to send.",
   };
@@ -279,4 +280,49 @@ export async function saveTeams(sessionId: string, input: unknown): Promise<Acti
   }
   if (!data?.length) return { error: "Session not found." };
   return { success: "Teams saved." };
+}
+
+// ---------------------------------------------------------------------------
+// Players added by the host
+// ---------------------------------------------------------------------------
+/**
+ * Adds someone who paid outside the website (e-Transfer sent directly, cash) as an approved
+ * player. They take a spot, show in the Approved tab and the team builder, and get no emails.
+ */
+export async function addPlayer(sessionId: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  const admin = await getAdmin();
+  if (!admin) return { error: "Please sign in again." };
+
+  const name = str(fd, "full_name").replace(/\s+/g, " ");
+  const position = str(fd, "position") as PlayerPosition;
+  const skill = str(fd, "skill_level") as SkillLevel;
+  if (name.length < 2 || name.length > 120) return { error: "Enter the player's name." };
+  if (!(position in POSITION_LABELS)) return { error: "Choose a position." };
+  if (!(skill in SKILL_LABELS)) return { error: "Choose a skill level." };
+
+  const { data: session } = await admin.supabase.from("sessions").select("*").eq("id", sessionId).maybeSingle<Session>();
+  if (!session) return { error: "Session not found." };
+  if (session.filled_spots >= session.max_players)
+    return { error: `This session is full (${session.filled_spots}/${session.max_players}). Raise max players first.` };
+
+  const { error } = await admin.supabase.from("registrations").insert({
+    session_id: session.id,
+    full_name: name,
+    position,
+    skill_level: skill,
+    added_by_host: true,
+    waiver_accepted: false,
+    amount_cents: session.price_cents,
+    status: "approved",
+    reviewed_at: new Date().toISOString(),
+    reviewed_by: admin.user.id,
+  });
+  if (error) {
+    console.error("[addPlayer]", error);
+    if (error.code === "PGRST204" || error.code === "23502" || error.code === "23514" || error.code === "42501")
+      return { error: "Adding players needs a database update. Run supabase/migrations/0008_host_added_players.sql in the Supabase SQL editor." };
+    return { error: "Couldn't add the player." };
+  }
+  revalidateSessionPages(session.id);
+  return { success: `${name} added to Approved.` };
 }

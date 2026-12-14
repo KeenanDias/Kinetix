@@ -41,7 +41,8 @@ export async function POST(req: NextRequest) {
       .from("registrations")
       .select("id, receipt_path")
       .in("session_id", sessionIds.slice(i, i + BATCH))
-      .is("receipt_deleted_at", null);
+      .is("receipt_deleted_at", null)
+      .not("receipt_path", "is", null); // players added by the host have no screenshot
     if (regErr) return fail("load registrations (has migration 0003 been run?)", regErr);
 
     for (let j = 0; j < (regs ?? []).length; j += BATCH) {
@@ -92,7 +93,8 @@ export async function POST(req: NextRequest) {
       .from("registrations")
       .select("id", { count: "exact", head: true })
       .eq("session_id", id)
-      .is("receipt_deleted_at", null);
+      .is("receipt_deleted_at", null)
+      .not("receipt_path", "is", null);
     if ((count ?? 0) > 0) continue;
     const { error: delErr } = await svc.from("sessions").delete().eq("id", id);
     if (delErr) return fail("delete expired session", delErr);

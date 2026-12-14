@@ -6,6 +6,8 @@ export const siteConfig = {
   hostName: process.env.NEXT_PUBLIC_HOST_NAME ?? "Harsh",
   instagramUrl: process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? "",
   contactEmail: process.env.NEXT_PUBLIC_CONTACT_EMAIL || "info.kinetixsports@gmail.com",
+  /** Players message the host here to drop out or ask for a refund before their spot is confirmed. */
+  whatsapp: process.env.NEXT_PUBLIC_HOST_WHATSAPP || "+1 (437) 477-9054",
   etransfer: {
     email: process.env.NEXT_PUBLIC_ETRANSFER_EMAIL ?? "payments@kinetix.example.com",
     question: process.env.NEXT_PUBLIC_ETRANSFER_QUESTION ?? "What is the business name?",

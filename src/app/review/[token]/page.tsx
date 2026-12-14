@@ -42,7 +42,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ token: 
     );
   }
 
-  const { data: signed } = reg.receipt_deleted_at
+  const { data: signed } = reg.receipt_deleted_at || !reg.receipt_path
     ? { data: null }
     : await svc.storage.from("receipts").createSignedUrl(reg.receipt_path, 60 * 30);
   const s = reg.session;
