@@ -268,7 +268,7 @@ export function sessionCancelledEmail(s: Session, r: Registration, reason?: stri
       ])}
       ${reason ? note(`<b>Reason from ${host}:</b> ${esc(reason).replace(/\n/g, "<br>")}`, "#fef2f2") : ""}
       <p><b>Your payment:</b> contact ${host} at ${contact} to get a refund, or to use it as credit toward the next run.</p>
-      <p style="color:#64748b;font-size:13px">Check the schedule for other upcoming runs: <a href="${siteConfig.siteUrl}/drop-ins" style="color:#183054">${siteConfig.siteUrl.replace(/^https?:\/\//, "")}/drop-ins</a></p>`,
+      <p style="color:#64748b;font-size:13px">Check the schedule for other upcoming runs: <a href="${siteConfig.siteUrl}/#schedule" style="color:#183054">${siteConfig.siteUrl.replace(/^https?:\/\//, "")}</a></p>`,
     ),
   };
 }

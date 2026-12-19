@@ -5,6 +5,8 @@ export const siteConfig = {
   timezone: process.env.NEXT_PUBLIC_TIMEZONE ?? "America/Toronto",
   hostName: process.env.NEXT_PUBLIC_HOST_NAME ?? "Harsh",
   instagramUrl: process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? "",
+  /** Game videos (VODs) so players can watch themselves and improve. */
+  youtubeUrl: process.env.NEXT_PUBLIC_YOUTUBE_URL || "https://www.youtube.com/@kinetixvb",
   contactEmail: process.env.NEXT_PUBLIC_CONTACT_EMAIL || "info.kinetixsports@gmail.com",
   /** Players message the host here to drop out or ask for a refund before their spot is confirmed. */
   whatsapp: process.env.NEXT_PUBLIC_HOST_WHATSAPP || "+1 (437) 477-9054",

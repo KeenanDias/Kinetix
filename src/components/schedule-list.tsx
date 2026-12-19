@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { CalendarX2, MapPin } from "lucide-react";
-import { cn, dayKey, formatDate } from "@/lib/format";
+import { cn } from "@/lib/format";
 import type { PublicSession } from "@/lib/types";
 import { SessionCard } from "./session-card";
 
@@ -14,21 +14,15 @@ export function ScheduleList({ sessions }: { sessions: PublicSession[] }) {
 
   const venues = useMemo(() => Array.from(new Set(sessions.map((s) => s.venue_name))).sort(), [sessions]);
 
-  const grouped = useMemo(() => {
+  const filtered = useMemo(() => {
     const weekEnd = Date.now() + 7 * 24 * 3600 * 1000;
-    const filtered = sessions.filter((s) => {
+    return sessions.filter((s) => {
       if (venue !== "all" && s.venue_name !== venue) return false;
       const t = new Date(s.starts_at).getTime();
       if (range === "week" && t > weekEnd) return false;
       if (range === "later" && t <= weekEnd) return false;
       return true;
     });
-    const map = new Map<string, PublicSession[]>();
-    for (const s of filtered) {
-      const k = dayKey(s.starts_at);
-      map.set(k, [...(map.get(k) ?? []), s]);
-    }
-    return Array.from(map.entries());
   }, [sessions, venue, range]);
 
   return (
@@ -76,25 +70,17 @@ export function ScheduleList({ sessions }: { sessions: PublicSession[] }) {
         )}
       </div>
 
-      {grouped.length === 0 ? (
+      {filtered.length === 0 ? (
         <div className="flex flex-col items-center rounded-md border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
           <CalendarX2 className="size-10 text-slate-300" />
           <p className="mt-3 font-semibold text-slate-800">No sessions here yet</p>
           <p className="mt-1 text-sm text-slate-500">New drop-ins are posted weekly. Check back soon or follow us on Instagram.</p>
         </div>
       ) : (
-        <div className="space-y-8">
-          {grouped.map(([day, list]) => (
-            <section key={day}>
-              <h3 className="mb-3 text-slate-500">
-                {formatDate(list[0].starts_at, { weekday: "long", month: "long" })}
-              </h3>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {list.map((s) => (
-                  <SessionCard key={s.id} session={s} />
-                ))}
-              </div>
-            </section>
+        // One grid, soonest first. Each card shows its own date, so no day headings are needed.
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((s) => (
+            <SessionCard key={s.id} session={s} />
           ))}
         </div>
       )}

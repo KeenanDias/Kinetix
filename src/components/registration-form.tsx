@@ -139,8 +139,9 @@ export function RegistrationForm({ session }: { session: PublicSession }) {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-6 space-y-6">
-      <div ref={errorRef}>
+    <form onSubmit={onSubmit} noValidate className="mt-6 space-y-6 lg:mt-4 lg:grid lg:grid-cols-3 lg:items-start lg:gap-4 lg:space-y-0">
+      {/* Phones: the steps stack and scroll. Laptops: three columns, so the whole form fits on one screen. */}
+      <div ref={errorRef} className="empty:hidden lg:col-span-3">
         {(state.error || Object.keys(fe).length > 0 || fileError) && (
           <div role="alert" className="flex gap-3 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             <AlertCircle className="size-5 shrink-0" />
@@ -152,6 +153,7 @@ export function RegistrationForm({ session }: { session: PublicSession }) {
       {/* Honeypot */}
       <input type="text" name="company" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
 
+      <div className="space-y-6 lg:space-y-4">
       <Card step={1} title="Your details">
         <Field label="Full name" name="full_name" error={fe.full_name}>
           <input id="full_name" name="full_name" autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!fe.full_name} className="input-base" placeholder="Jordan Lee" />
@@ -265,6 +267,7 @@ export function RegistrationForm({ session }: { session: PublicSession }) {
           <span className="font-display text-lg font-bold text-brand-900">{formatMoney(total)}</span>
         </div>
       </Card>
+      </div>
 
       <Card step={3} title="Payment">
         {/* Coupon: checked again on submit, so the price can't be changed in the browser. */}
@@ -315,22 +318,25 @@ export function RegistrationForm({ session }: { session: PublicSession }) {
           </div>
         )}
         {(couponError || fe.coupon) && <p className="text-sm font-medium text-red-700">{couponError ?? fe.coupon}</p>}
-        <div className="rounded-md bg-brand-900 p-4 text-white">
+        <div className="rounded-md bg-brand-900 p-4 text-white lg:p-3">
           <p className="text-sm text-white/80">Send an Interac e-Transfer of</p>
-          <p className="font-display text-4xl font-extrabold tracking-tight text-volt-400">{formatMoney(total)}</p>
+          <p className="font-display text-4xl font-extrabold tracking-tight text-volt-400 lg:text-3xl">{formatMoney(total)}</p>
           {players > 1 && <p className="text-sm text-white/70">for {players} players</p>}
-          <dl className="mt-4 space-y-2">
+          <dl className="mt-4 space-y-2 lg:mt-3 lg:space-y-1.5">
             <CopyRow label="To" value={siteConfig.etransfer.email} />
             <CopyRow label="Message / note" value={note} />
-            <CopyRow label="Security question" value={siteConfig.etransfer.question} copyable={false} />
-            <CopyRow label="Answer" value={siteConfig.etransfer.answer} />
+            <CopyRow label={`Answer to "${siteConfig.etransfer.question}"`} value={siteConfig.etransfer.answer} />
           </dl>
-          <p className="mt-3 text-xs text-white/70">The answer is all lowercase. If autodeposit is on, you won&apos;t be asked for it.</p>
+          <p className="mt-3 text-xs text-white/70 lg:mt-2">The answer is all lowercase. If autodeposit is on, you won&apos;t be asked for it.</p>
         </div>
 
         <Field label="Name on the sending bank account" name="sender_name" error={fe.sender_name} hint="This helps us match your transfer. If a friend or parent paid, enter their name.">
           <input id="sender_name" name="sender_name" required autoComplete="off" aria-invalid={!!fe.sender_name} className="input-base" placeholder="e.g. Jordan Lee" />
         </Field>
+      </Card>
+
+      <div className="space-y-6 lg:space-y-4">
+      <Card step={4} title="Upload & submit">
 
         <div>
           <p className="mb-1.5 text-sm font-semibold text-slate-800">e-Transfer confirmation screenshot</p>
@@ -353,7 +359,7 @@ export function RegistrationForm({ session }: { session: PublicSession }) {
               onDragLeave={() => setDragging(false)}
               onDrop={(e) => { e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files[0]); }}
               className={cn(
-                "flex w-full flex-col items-center justify-center rounded-md border-2 border-dashed px-4 py-8 text-center transition",
+                "flex w-full flex-col items-center justify-center rounded-md border-2 border-dashed px-4 py-8 text-center transition lg:py-4",
                 dragging ? "border-brand-500 bg-brand-50" : fe.receipt || fileError ? "border-red-300 bg-red-50" : "border-slate-300 bg-slate-50 hover:border-brand-400",
               )}
             >
@@ -384,7 +390,7 @@ export function RegistrationForm({ session }: { session: PublicSession }) {
             maxLength={MAX_PLAYER_NOTE}
             aria-invalid={!!fe.player_note}
             placeholder="e.g. I might be 10 minutes late, or my friend sent the e-Transfer for both of us."
-            className="input-base"
+            className="input-base lg:h-16 lg:py-2"
           />
           {fe.player_note ? (
             <p className="mt-1.5 text-sm font-medium text-red-700">{fe.player_note}</p>
@@ -412,18 +418,19 @@ export function RegistrationForm({ session }: { session: PublicSession }) {
         <a href="/privacy" target="_blank" className="font-semibold text-brand-700 underline underline-offset-2">Privacy Policy</a>
         .{guests.length > 0 ? " By adding friends, you confirm they're okay with sharing their names." : ""}
       </p>
+      </div>
     </form>
   );
 }
 
 function Card({ step, title, children }: { step: number; title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-md border border-slate-200 bg-white p-5">
-      <h3 className="mb-4 flex items-center gap-3 text-brand-900">
+    <section className="rounded-md border border-slate-200 bg-white p-5 lg:p-4">
+      <h3 className="mb-4 flex items-center gap-3 text-brand-900 lg:mb-3 lg:text-base">
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-volt-400 text-sm tracking-normal text-brand-950">{step}</span>
         {title}
       </h3>
-      <div className="space-y-4">{children}</div>
+      <div className="space-y-4 lg:space-y-3">{children}</div>
     </section>
   );
 }
@@ -431,7 +438,7 @@ function Card({ step, title, children }: { step: number; title: string; children
 function Field({ label, name, error, hint, children }: { label: string; name: FieldName; error?: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
-      <label htmlFor={name} className="mb-1.5 block text-sm font-semibold text-slate-800">{label}</label>
+      <label htmlFor={name} className="mb-1.5 block text-sm font-semibold text-slate-800 lg:mb-1">{label}</label>
       {children}
       {error ? <p className="mt-1.5 text-sm font-medium text-red-700">{error}</p> : hint ? <p className="mt-1.5 text-xs text-slate-500">{hint}</p> : null}
     </div>
@@ -441,10 +448,10 @@ function Field({ label, name, error, hint, children }: { label: string; name: Fi
 function CopyRow({ label, value, copyable = true }: { label: string; value: string; copyable?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-brand-700 bg-brand-800 px-3 py-2">
+    <div className="flex items-center justify-between gap-3 rounded-md border border-brand-700 bg-brand-800 px-3 py-2 lg:py-1.5">
       <div className="min-w-0">
         <dt className="text-xs text-white/70">{label}</dt>
-        <dd className="truncate font-semibold">{value}</dd>
+        <dd className="truncate font-semibold lg:text-sm">{value}</dd>
       </div>
       {copyable && (
         <button

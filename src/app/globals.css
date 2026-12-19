@@ -75,7 +75,153 @@
 }
 
 @utility input-base {
-  @apply block w-full rounded-md border border-slate-300 bg-white px-3.5 py-3 text-base text-slate-900
+  @apply block w-full rounded-md border border-slate-300 bg-white px-3.5 py-3 text-base text-slate-900 lg:py-2 lg:text-[15px]
     placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none
     disabled:bg-slate-100 aria-invalid:border-red-500 aria-invalid:ring-red-500/20;
+}
+
+/* =============================================================================
+   Motion. Calm by default: each effect plays once, nothing loops forever.
+   The reduced-motion rule above switches all of it off.
+   ============================================================================= */
+
+/* Hero headline: each line rises in, one after another (set --d on each line). */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.6em);
+  }
+}
+@utility rise-in {
+  animation: rise 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* Volt highlight that wipes in behind a word. */
+@keyframes wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+@utility wipe-in {
+  animation: wipe 600ms cubic-bezier(0.6, 0, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* Photos ease in when they first appear. */
+@keyframes photo-in {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+@utility photo-in {
+  animation: photo-in 900ms ease-out both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* Sections and cards fade up as they scroll into view (browsers without
+   scroll-driven animations just show them). */
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+@utility reveal {
+  @supports (animation-timeline: view()) {
+    animation: reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 60%;
+  }
+}
+
+/* Success page: checkmark draws itself, confetti falls once. */
+@keyframes draw {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes confetti {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--x, 0), 70vh, 0) rotate(var(--r, 540deg));
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   Page transitions (React <ViewTransition> + <Link transitionTypes>).
+   Forward (into a session) slides left, back slides right. The header stays put.
+   ----------------------------------------------------------------------------- */
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes slide {
+  from {
+    translate: var(--slide-offset);
+  }
+  to {
+    translate: 0;
+  }
+}
+::view-transition-old(.nav-forward) {
+  --slide-offset: -60px;
+  animation:
+    150ms ease-in both fade reverse,
+    350ms ease-in-out both slide reverse;
+}
+::view-transition-new(.nav-forward) {
+  --slide-offset: 60px;
+  animation:
+    210ms ease-out 120ms both fade,
+    350ms ease-in-out both slide;
+}
+::view-transition-old(.nav-back) {
+  --slide-offset: 60px;
+  animation:
+    150ms ease-in both fade reverse,
+    350ms ease-in-out both slide reverse;
+}
+::view-transition-new(.nav-back) {
+  --slide-offset: -60px;
+  animation:
+    210ms ease-out 120ms both fade,
+    350ms ease-in-out both slide;
+}
+::view-transition-group(site-header) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(site-header) {
+  display: none;
+}
+::view-transition-new(site-header) {
+  animation: none;
+}
+/* Taps during a transition still reach the page. */
+::view-transition {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+/* Scroll-linked reveals ignore animation-duration, so switch them off explicitly. */
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    animation: none !important;
+  }
 }

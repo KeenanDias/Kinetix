@@ -4,7 +4,7 @@ import { RETENTION, siteConfig } from "@/lib/config";
 
 export const metadata: Metadata = { title: "Privacy Policy" };
 
-const LAST_UPDATED = "December 14, 2026";
+const LAST_UPDATED = "December 19, 2026";
 
 export default function PrivacyPage() {
   const host = siteConfig.hostName;
@@ -75,6 +75,14 @@ export default function PrivacyPage() {
               <li><b>Resend</b>: sends our emails</li>
               <li><b>Cloudflare</b>: hosts the website</li>
             </ul>
+          </Section>
+
+          <Section title="Photos at games">
+            <p>
+              We sometimes take photos at drop-ins and share them on this site and on our Instagram. We don&apos;t add names to photos.
+              If you&apos;d rather not be photographed, tell the host at the game. If you&apos;re in a photo and want it taken down, contact{" "}
+              {contactLink} and we&apos;ll remove it.
+            </p>
           </Section>
 
           <Section title="How long we keep it">
