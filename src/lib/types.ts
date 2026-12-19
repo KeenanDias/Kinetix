@@ -49,6 +49,8 @@ export type Registration = {
   player_note?: string | null;
   /** 1 + guests. Generated column from migration 0002. */
   party_size?: number | null;
+  /** Coupon the player used, e.g. "KX11" (migration 0009). amount_cents already reflects it. */
+  coupon_code?: string | null;
   /** Added in the host portal for someone who paid outside the website (migration 0008). */
   added_by_host?: boolean | null;
   status: RegistrationStatus;
@@ -105,3 +107,11 @@ export function guestLabel(g: { name: string; position: PlayerPosition }) {
 export function playerNames(r: Pick<Registration, "full_name" | "guest_names">) {
   return [r.full_name, ...(r.guest_names ?? [])];
 }
+/** A coupon code the host created (migration 0009). */
+export type Coupon = { id: string; code: string; price_cents: number; active: boolean; created_at: string };
+
+/** Coupon codes are stored in capitals: letters, numbers and dashes, 3 to 20 long. */
+export function normalizeCouponCode(raw: string) {
+  return raw.trim().toUpperCase().replace(/\s+/g, "");
+}
+export const COUPON_CODE = /^[A-Z0-9-]{3,20}$/;

@@ -1,8 +1,8 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, Copy, ImageUp, Loader2, Send, Trash2, UserPlus, X } from "lucide-react";
-import { startReceiptUpload, submitRegistration, type RegisterState } from "@/app/drop-ins/actions";
+import { AlertCircle, Check, Copy, ImageUp, Loader2, Send, TicketPercent, Trash2, UserPlus, X } from "lucide-react";
+import { checkCoupon, startReceiptUpload, submitRegistration, type RegisterState } from "@/app/drop-ins/actions";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { MAX_RECEIPT_BYTES, RECEIPT_MIME_TYPES, siteConfig } from "@/lib/config";
 import { cn, formatMoney, spotsLeft } from "@/lib/format";
@@ -17,6 +17,10 @@ export function RegistrationForm({ session }: { session: PublicSession }) {
   const [name, setName] = useState("");
   const [guests, setGuests] = useState<Guest[]>([]);
   const [playerNote, setPlayerNote] = useState("");
+  const [coupon, setCoupon] = useState<{ code: string; price_cents: number } | null>(null);
+  const [couponInput, setCouponInput] = useState("");
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -31,7 +35,26 @@ export function RegistrationForm({ session }: { session: PublicSession }) {
   const fe = state.fieldErrors ?? {};
   const maxGuests = Math.max(0, Math.min(MAX_GUESTS, spotsLeft(session) - 1));
   const players = 1 + guests.length;
-  const total = session.price_cents * players;
+  const unitPrice = coupon ? Math.min(coupon.price_cents, session.price_cents) : session.price_cents;
+  const total = unitPrice * players;
+
+  async function applyCoupon() {
+    if (!couponInput.trim()) return setCouponError("Enter a coupon code.");
+    setCheckingCoupon(true);
+    setCouponError(null);
+    try {
+      const res = await checkCoupon(session.id, couponInput);
+      if ("error" in res) setCouponError(res.error);
+      else {
+        setCoupon(res);
+        setCouponInput("");
+      }
+    } catch {
+      setCouponError("Couldn't check that code. Try again.");
+    } finally {
+      setCheckingCoupon(false);
+    }
+  }
   const note = `${session.code} - ${name.trim() || "Your Name"}${guests.length ? ` +${guests.length}` : ""}`;
 
   useEffect(() => {
@@ -236,13 +259,62 @@ export function RegistrationForm({ session }: { session: PublicSession }) {
         )}
         <div className="flex items-center justify-between rounded-md bg-slate-100 px-4 py-3 text-sm">
           <span className="text-slate-600">
-            {players} player{players > 1 ? "s" : ""} × {formatMoney(session.price_cents)}
+            {players} player{players > 1 ? "s" : ""} × {formatMoney(unitPrice)}
+            {coupon && <span className="ml-1 text-emerald-700">(coupon {coupon.code})</span>}
           </span>
           <span className="font-display text-lg font-bold text-brand-900">{formatMoney(total)}</span>
         </div>
       </Card>
 
       <Card step={3} title="Payment">
+        {/* Coupon: checked again on submit, so the price can't be changed in the browser. */}
+        <input type="hidden" name="coupon_code" value={coupon?.code ?? ""} />
+        {coupon ? (
+          <div className="flex items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            <p className="flex items-center gap-2">
+              <TicketPercent className="size-5 shrink-0" aria-hidden />
+              <span>
+                <b>{coupon.code}</b> applied: {formatMoney(unitPrice)} per player
+                <span className="text-emerald-700"> (was {formatMoney(session.price_cents)})</span>
+              </span>
+            </p>
+            <button type="button" onClick={() => setCoupon(null)} className="shrink-0 font-semibold underline underline-offset-2">
+              Remove
+            </button>
+          </div>
+        ) : (
+          <div>
+            <label htmlFor="coupon" className="text-sm font-semibold text-slate-800">
+              Coupon code <span className="font-normal text-slate-500">(optional)</span>
+            </label>
+            <div className="mt-1.5 flex gap-2">
+              <input
+                id="coupon"
+                value={couponInput}
+                onChange={(e) => {
+                  setCouponInput(e.target.value);
+                  setCouponError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void applyCoupon();
+                  }
+                }}
+                autoComplete="off"
+                autoCapitalize="characters"
+                maxLength={20}
+                placeholder="e.g. KX11"
+                aria-invalid={!!(couponError || fe.coupon)}
+                className="input-base uppercase"
+              />
+              <Button type="button" variant="outline" onClick={applyCoupon} disabled={checkingCoupon} className="h-auto shrink-0">
+                {checkingCoupon ? <Loader2 className="size-4 animate-spin" /> : null} Apply
+              </Button>
+            </div>
+          </div>
+        )}
+        {(couponError || fe.coupon) && <p className="text-sm font-medium text-red-700">{couponError ?? fe.coupon}</p>}
         <div className="rounded-md bg-brand-900 p-4 text-white">
           <p className="text-sm text-white/80">Send an Interac e-Transfer of</p>
           <p className="font-display text-4xl font-extrabold tracking-tight text-volt-400">{formatMoney(total)}</p>

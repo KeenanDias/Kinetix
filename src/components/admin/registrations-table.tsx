@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Check, Clock3, FileImage, Hourglass, Loader2, Mail, MessageSquareText, Phone, RotateCcw, UserPlus, Users, X } from "lucide-react";
+import { Check, ClipboardList, Clock3, FileImage, Hourglass, Loader2, Mail, MessageSquareText, Phone, RotateCcw, UserPlus, Users, X } from "lucide-react";
 import { addPlayer, updateRegistrationStatus, type ActionState } from "@/app/admin/actions";
 import { cn, formatDateTime, formatMoney } from "@/lib/format";
 import {
@@ -25,7 +25,18 @@ const TAB_TONE = { pending: "amber", approved: "green", waitlist: "brand", rejec
 
 const URL_REUSE_MS = 50 * 60 * 1000; // signed URLs are valid for 60 min
 
-export function RegistrationsTable({ sessionId, rows: incoming, spotsOpen }: { sessionId: string; rows: RegistrationRow[]; spotsOpen: number }) {
+export function RegistrationsTable({
+  sessionId,
+  title,
+  rows: incoming,
+  spotsOpen,
+}: {
+  sessionId: string;
+  /** Run name for the copied list, e.g. "Kinetix Fri, Dec 18 · 12:00 – 2:00 p.m. · Pakmen". */
+  title: string;
+  rows: RegistrationRow[];
+  spotsOpen: number;
+}) {
   // Live refreshes sign new receipt URLs each time. Reuse the first one while it's still valid so
   // thumbnails don't re-download (and flicker) on every update.
   const urlCache = useRef(new Map<string, { url: string; at: number }>());
@@ -54,6 +65,20 @@ export function RegistrationsTable({ sessionId, rows: incoming, spotsOpen }: { s
   ) as Record<RegistrationStatus, number>;
   const visible = rows.filter((r) => r.status === tab);
   const blockedHere = visible.some((r) => (r.status === "pending" || r.status === "waitlist") && partySize(r) > spotsOpen);
+
+  /** Copies every approved player for this run (guests and players you added included) as a numbered list. */
+  async function copyApproved() {
+    const names = rows
+      .filter((r) => r.status === "approved")
+      .flatMap((r) => [r.full_name, ...guestList(r).map((g) => `${g.name} (with ${r.full_name})`)]);
+    const text = [title, `Approved: ${names.length} player${names.length === 1 ? "" : "s"}`, "", ...names.map((n, i) => `${i + 1}. ${n}`)].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setFlash({ tone: "ok", text: `Copied ${names.length} approved player${names.length === 1 ? "" : "s"}.` });
+    } catch {
+      setFlash({ tone: "err", text: "Couldn't copy. Your browser blocked the clipboard." });
+    }
+  }
 
   function act(r: RegistrationRow, status: RegistrationStatus, note?: string) {
     setBusyId(r.id);
@@ -108,9 +133,14 @@ export function RegistrationsTable({ sessionId, rows: incoming, spotsOpen }: { s
           <p className="font-display text-xl font-bold text-brand-900">Players</p>
           <p className="text-xs text-slate-500">Online sign-ups and anyone you add yourself.</p>
         </div>
-        <Button size="sm" variant="volt" className="shrink-0 whitespace-nowrap" onClick={() => setAdding(true)}>
-          <UserPlus className="size-4" /> Add player
-        </Button>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <Button size="sm" variant="outline" className="whitespace-nowrap" onClick={copyApproved} disabled={counts.approved === 0}>
+            <ClipboardList className="size-4" /> Copy list
+          </Button>
+          <Button size="sm" variant="volt" className="whitespace-nowrap" onClick={() => setAdding(true)}>
+            <UserPlus className="size-4" /> Add player
+          </Button>
+        </div>
       </div>
       <div className="flex gap-1 overflow-x-auto border-b border-slate-200 p-2" role="tablist">
         {TABS.map((t) => (
@@ -191,6 +221,7 @@ export function RegistrationsTable({ sessionId, rows: incoming, spotsOpen }: { s
                       <p className="font-semibold">{formatMoney(r.amount_cents)}</p>
                       {partySize(r) > 1 && <p className="text-xs text-slate-500">{partySize(r)} players</p>}
                       <p className="text-xs text-slate-500">{r.added_by_host ? "Paid outside the site" : `from ${r.sender_name}`}</p>
+                      {r.coupon_code && <p className="text-xs font-semibold text-emerald-700">Coupon {r.coupon_code}</p>}
                     </td>
                     <td className="px-4 py-3"><ReceiptThumb row={r} onOpen={() => setPreview(r)} /></td>
                     <td className="px-4 py-3">{actionsFor(r)}</td>
@@ -218,6 +249,7 @@ export function RegistrationsTable({ sessionId, rows: incoming, spotsOpen }: { s
                     <b>{formatMoney(r.amount_cents)}</b>
                     {partySize(r) > 1 && <span className="text-slate-500"> for {partySize(r)}</span>}
                     <span className="text-slate-500">{r.added_by_host ? " · paid outside the site" : ` from ${r.sender_name}`}</span>
+                    {r.coupon_code && <span className="font-semibold text-emerald-700"> · coupon {r.coupon_code}</span>}
                   </p>
                   {r.email && (
                     <div className="flex gap-3 text-sm">

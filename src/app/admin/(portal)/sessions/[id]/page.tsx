@@ -74,7 +74,10 @@ export default async function AdminSessionPage({ params }: { params: Promise<{ i
         </p>
       )}
 
-      <RegistrationsTable sessionId={session.id} rows={rows} spotsOpen={Math.max(0, session.max_players - session.filled_spots)} />
+      <RegistrationsTable
+        sessionId={session.id}
+        title={`Kinetix ${formatDate(session.starts_at)} · ${formatTimeRange(session.starts_at, session.ends_at)} · ${session.venue_name}`}
+        rows={rows} spotsOpen={Math.max(0, session.max_players - session.filled_spots)} />
 
       <TeamBuilder
         sessionId={session.id}

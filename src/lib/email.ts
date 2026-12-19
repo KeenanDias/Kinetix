@@ -159,7 +159,7 @@ export function hostNewRegistrationEmail(s: Session, r: Registration, reviewUrl:
         ["Players", playersLine(r)],
         ["Skill / Position", `${SKILL_LABELS[r.skill_level]} · ${POSITION_LABELS[r.position]}`],
         ["e-Transfer sender", esc(r.sender_name ?? "")],
-        ["Amount expected", `${formatMoney(r.amount_cents)}${n > 1 ? ` (${n} × ${formatMoney(r.amount_cents / n)})` : ""}`],
+        ["Amount expected", `${formatMoney(r.amount_cents)}${n > 1 ? ` (${n} × ${formatMoney(r.amount_cents / n)})` : ""}${r.coupon_code ? `<br><span style="font-weight:400;color:#047857">Coupon ${esc(r.coupon_code)}</span>` : ""}`],
         ["Email / Phone", `${esc(r.email ?? "")}<br>${esc(r.phone ?? "")}`],
         ["Spots filled", `${s.filled_spots} / ${s.max_players}`],
       ])}

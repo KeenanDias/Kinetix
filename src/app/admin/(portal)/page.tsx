@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { CheckCircle2, ChevronRight, EyeOff, MapPin } from "lucide-react";
 import { CapacityMeter } from "@/components/admin/capacity-meter";
+import { CouponManager } from "@/components/admin/coupon-manager";
 import { SessionCreator } from "@/components/admin/session-creator";
 import { Badge } from "@/components/ui/badge";
 import { formatDate, formatMoney, formatTimeRange } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
-import { SKILL_LABELS, type Session } from "@/lib/types";
+import { SKILL_LABELS, type Coupon, type Session } from "@/lib/types";
 
 export const metadata = { title: "Host Dashboard" };
 
@@ -24,10 +25,11 @@ export default async function AdminDashboard({
   q = showPast ? q.lt("ends_at", nowIso).order("starts_at", { ascending: false }).limit(50) : q.gte("ends_at", nowIso).order("starts_at");
 
   // Independent queries run in parallel (one round trip instead of three).
-  const [{ data: sessions = [] }, { data: pendingRows }, { data: venueRows }] = await Promise.all([
+  const [{ data: sessions = [] }, { data: pendingRows }, { data: venueRows }, { data: coupons, error: couponError }] = await Promise.all([
     q.returns<Session[]>(),
     supabase.from("registrations").select("session_id").eq("status", "pending").returns<{ session_id: string }[]>(),
     supabase.from("sessions").select("venue_name, venue_address").order("created_at", { ascending: false }).limit(50),
+    supabase.from("coupons").select("*").order("created_at", { ascending: false }).returns<Coupon[]>(),
   ]);
 
   const shown = new Set((sessions ?? []).map((s) => s.id));
@@ -63,6 +65,7 @@ export default async function AdminDashboard({
       </div>
 
       {!showPast && <SessionCreator recentVenues={recentVenues} />}
+      {!showPast && <CouponManager coupons={coupons ?? []} needsMigration={Boolean(couponError)} />}
 
       {(sessions ?? []).length === 0 ? (
         <p className="rounded-md border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">No {showPast ? "past" : "upcoming"} sessions.</p>

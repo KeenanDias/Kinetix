@@ -7,6 +7,7 @@ import { hostNewRegistrationEmail, playerReceivedEmail, sendEmail } from "@/lib/
 import { createReviewToken } from "@/lib/review-token";
 import { createServiceClient } from "@/lib/supabase/admin";
 import {
+  COUPON_CODE,
   MAX_GUESTS,
   MAX_PLAYER_NOTE,
   POSITION_LABELS,
@@ -15,13 +16,14 @@ import {
   type Registration,
   type Session,
   type SkillLevel,
+  normalizeCouponCode,
 } from "@/lib/types";
 
 export type RegisterState = {
   error?: string;
   fieldErrors?: Partial<
     Record<
-      "full_name" | "email" | "phone" | "skill_level" | "position" | "waiver" | "sender_name" | "receipt" | "guests" | "player_note",
+      "full_name" | "email" | "phone" | "skill_level" | "position" | "waiver" | "sender_name" | "receipt" | "guests" | "player_note" | "coupon",
       string
     >
   >;
@@ -47,6 +49,34 @@ function serviceClientOrNull() {
     console.error("[register] server is missing configuration:", err instanceof Error ? err.message : String(err));
     return null;
   }
+}
+
+type ServiceClient = NonNullable<ReturnType<typeof serviceClientOrNull>>;
+
+/** An active coupon's price per player, or null if the code doesn't exist or is switched off. */
+async function activeCouponPrice(svc: ServiceClient, code: string): Promise<number | null> {
+  const { data, error } = await svc.from("coupons").select("price_cents").eq("code", code).eq("active", true).maybeSingle<{ price_cents: number }>();
+  if (error) console.error("[coupon] lookup failed (has migration 0009 been run?)", error);
+  return data?.price_cents ?? null;
+}
+
+export type CouponCheck = { code: string; price_cents: number } | { error: string };
+
+/** "Apply" on the sign-up form: checks a coupon code for this run and returns the price per player. */
+export async function checkCoupon(sessionId: string, raw: string): Promise<CouponCheck> {
+  const code = normalizeCouponCode(raw);
+  if (!COUPON_CODE.test(code)) return { error: "That coupon code isn't valid." };
+  if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return { error: "This session no longer exists." };
+  const svc = serviceClientOrNull();
+  if (!svc) return { error: UNAVAILABLE };
+  const [price, { data: session }] = await Promise.all([
+    activeCouponPrice(svc, code),
+    svc.from("sessions").select("price_cents").eq("id", sessionId).eq("is_published", true).maybeSingle<{ price_cents: number }>(),
+  ]);
+  if (price === null) return { error: "That coupon code isn't valid." };
+  if (!session) return { error: "This session no longer exists." };
+  if (price >= session.price_cents) return { error: "That coupon doesn't lower the price for this session." };
+  return { code, price_cents: price };
 }
 
 export type ReceiptUploadTicket = { registrationId: string; path: string; token: string } | { error: string };
@@ -113,6 +143,7 @@ export async function submitRegistration(sessionId: string, _prev: RegisterState
   // Optional note to the host. Line breaks kept, extra blank lines collapsed.
   const playerNote = str(fd, "player_note").replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n");
   const partySize = 1 + guests.length;
+  const couponCode = normalizeCouponCode(str(fd, "coupon_code"));
 
   const fieldErrors: RegisterState["fieldErrors"] = {};
   if (guests.length > MAX_GUESTS) fieldErrors.guests = `You can add up to ${MAX_GUESTS} guests.`;
@@ -125,6 +156,7 @@ export async function submitRegistration(sessionId: string, _prev: RegisterState
   if (!(input.position in POSITION_LABELS)) fieldErrors.position = "Choose a position.";
   if (!input.waiver) fieldErrors.waiver = "You must accept the rules & waiver to play.";
   if (input.sender_name.length < 2) fieldErrors.sender_name = "Enter the name on the account that sent the e-Transfer.";
+  if (couponCode && !COUPON_CODE.test(couponCode)) fieldErrors.coupon = "That coupon code isn't valid.";
   if (playerNote.length > MAX_PLAYER_NOTE) fieldErrors.player_note = `Keep your note under ${MAX_PLAYER_NOTE} characters.`;
   // The path must be the one startReceiptUpload issued for this session: "<session>/<registration id>.<ext>".
   const pathPattern = new RegExp(`^${sessionId}/${registrationId}\\.(jpg|png|webp|heic|heif)$`);
@@ -174,6 +206,14 @@ export async function submitRegistration(sessionId: string, _prev: RegisterState
       },
     };
 
+  // Coupon: checked again here, so the price can't be changed in the browser. Only ever lowers it.
+  let unitPrice = session.price_cents;
+  if (couponCode) {
+    const couponPrice = await activeCouponPrice(svc, couponCode);
+    if (couponPrice === null) return { fieldErrors: { coupon: "That coupon code isn't valid anymore. Remove it to continue." } };
+    unitPrice = Math.min(unitPrice, couponPrice);
+  }
+
   // Create the registration (the screenshot is already in the private bucket).
   const { data: reg, error: insertError } = await svc
     .from("registrations")
@@ -187,12 +227,14 @@ export async function submitRegistration(sessionId: string, _prev: RegisterState
       position: input.position,
       waiver_accepted: true,
       sender_name: input.sender_name,
-      amount_cents: session.price_cents * partySize,
+      amount_cents: unitPrice * partySize,
       receipt_path: receiptPath,
       // Only sent when there are guests, so solo sign-ups still work before migration 0002 is applied.
       ...(guests.length > 0 ? { guest_names: guestNames, guest_positions: guestPositions, same_team: sameTeam } : {}),
       // Only sent when filled in, so sign-ups without a note still work before migration 0006.
       ...(playerNote ? { player_note: playerNote } : {}),
+      // Only sent with a coupon, so sign-ups without one still work before migration 0009.
+      ...(couponCode ? { coupon_code: couponCode } : {}),
     })
     .select("*")
     .single<Registration>();

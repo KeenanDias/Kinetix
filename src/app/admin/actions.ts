@@ -7,7 +7,17 @@ import { formatDate, formatTimeRange, zonedTimeToUtc } from "@/lib/format";
 import { changeRegistrationStatus } from "@/lib/registrations";
 import { parseTeamsState } from "@/lib/teams";
 import { createClient, getAdmin } from "@/lib/supabase/server";
-import { POSITION_LABELS, SKILL_LABELS, type PlayerPosition, type Registration, type RegistrationStatus, type Session, type SkillLevel } from "@/lib/types";
+import {
+  COUPON_CODE,
+  POSITION_LABELS,
+  SKILL_LABELS,
+  normalizeCouponCode,
+  type PlayerPosition,
+  type Registration,
+  type RegistrationStatus,
+  type Session,
+  type SkillLevel,
+} from "@/lib/types";
 
 export type ActionState = { error?: string; success?: string };
 
@@ -325,4 +335,48 @@ export async function addPlayer(sessionId: string, _prev: ActionState, fd: FormD
   }
   revalidateSessionPages(session.id);
   return { success: `${name} added to Approved.` };
+}
+
+// ---------------------------------------------------------------------------
+// Coupons (migration 0009)
+// ---------------------------------------------------------------------------
+const COUPON_MIGRATION = "Coupons need a database update. Run supabase/migrations/0009_coupons.sql in the Supabase SQL editor.";
+
+/** Create a coupon: players who enter the code pay this price per player (on any run that costs more). */
+export async function createCoupon(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const admin = await getAdmin();
+  if (!admin) return { error: "Please sign in again." };
+  const code = normalizeCouponCode(str(fd, "code"));
+  const price = Number(str(fd, "price"));
+  if (!COUPON_CODE.test(code)) return { error: "Codes are 3 to 20 letters, numbers or dashes (e.g. KX11)." };
+  if (!Number.isFinite(price) || price < 0 || price > 1000) return { error: "Enter a valid price per player." };
+
+  const { error } = await admin.supabase.from("coupons").insert({ code, price_cents: Math.round(price * 100) });
+  if (error) {
+    console.error("[createCoupon]", error);
+    if (error.code === "23505") return { error: `${code} already exists.` };
+    if (error.code === "42P01" || error.code === "PGRST205") return { error: COUPON_MIGRATION };
+    return { error: "Couldn't create the coupon." };
+  }
+  revalidatePath("/admin");
+  return { success: `Coupon ${code} created.` };
+}
+
+export async function setCouponActive(id: string, active: boolean): Promise<ActionState> {
+  const admin = await getAdmin();
+  if (!admin) return { error: "Please sign in again." };
+  const { error } = await admin.supabase.from("coupons").update({ active }).eq("id", id);
+  if (error) return { error: "Couldn't update the coupon." };
+  revalidatePath("/admin");
+  return { success: active ? "Coupon switched on." : "Coupon switched off." };
+}
+
+/** Deleting a coupon doesn't change past registrations: they keep the price they paid. */
+export async function deleteCoupon(id: string): Promise<ActionState> {
+  const admin = await getAdmin();
+  if (!admin) return { error: "Please sign in again." };
+  const { error } = await admin.supabase.from("coupons").delete().eq("id", id);
+  if (error) return { error: "Couldn't delete the coupon." };
+  revalidatePath("/admin");
+  return { success: "Coupon deleted." };
 }
